@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "name": "code-to-video",
+  "displayName": "code-to-video",
+  "version": "1.0.0",
+  "description": "用代码逐帧制作动效短片。按需取用 18 种分层风格、导演摄影、3D 与声音知识，预览镜头、对照画面、分析声音并核验成片。",
+  "author": "Dsk-Milk",
+  "icon": "icon.png",
+  "darkIcon": "icon-dark.png",
+  "category": "Studio",
+  "exampleQueries": [
+    "用代码做一条 10 秒动效短片",
+    "按 code-to-video 的 3D 渲染系风格出一条片子"
+  ],
+  "apps": [],
+  "mcpServers": [
+    "servers.mcp.json"
+  ],
+  "skills": [
+    "skills/code-to-video/SKILL.md"
+  ]
+}

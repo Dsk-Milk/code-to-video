@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "mcpServers": {
+    "mg-styles-15": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "./server.js"
+      ],
+      "env": {},
+      "description": "mg-styles-15 提供分层风格与影视知识、逐帧渲染、区间预览、画面比较、镜头与声音分析、成片和 cue 验收。",
+      "timeout": 600000
+    }
+  }
+}

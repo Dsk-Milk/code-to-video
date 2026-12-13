@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8">
+<title>style-24 screen-lens 模板</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}#lens{display:block}#hud{position:absolute;left:0;top:0;pointer-events:none}</style>
+</head><body>
+<canvas id="lens"></canvas>
+<svg id="hud" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+'use strict';
+/* ============ 1. 规格（改这里） ============ */
+var W = 1920, H = 1080, FPS = 30, DUR = 2;
+var FLAT_SCALE = 2;                 // flat 层倍率：镜头最多放大 3 倍，所以画 2 倍
+var TAN_HALF_FOV = 0.55;
+var TAN = [TAN_HALF_FOV * W / H, TAN_HALF_FOV];
+var SCREEN = [6.6, 3.71];           // 屏幕在世界里的宽高（16:9）
+var APERTURE = 42, MAX_COC = 16;    // 弥散圆：px / 单位深度差，上限 px
+var LED_CELLS = [W * FLAT_SCALE, H * FLAT_SCALE];   // LED 网格 = flat 像素；只有被放大处才显形
+// 每镜帧数写在镜头表的 frames 里，全部加起来必须等于 DUR × FPS。
+// 不要写死每镜帧数：写死 30 帧就排不出「1 拍 / 2 拍」的镜头，
+// 而 1.5 拍的镜头会把后面所有切点推到反拍上（第一支成片实测：12 个切点里 6 个落在两拍之间）。
+var BEAT_FRAMES = 15;              // 每拍帧数 = 60 / BPM × FPS（120 BPM @ 30 fps = 15）
+var FONT = 'Menlo, monospace';
+
+/* ============ 2. 调色板：每镜 5 个色标（0..1） ============ */
+var PALETTES = {
+  paper:    [[0.03,0.03,0.04],[0.25,0.25,0.27],[0.55,0.55,0.56],[0.82,0.82,0.80],[0.98,0.97,0.94]],
+  thermal:  [[0.02,0.00,0.06],[0.30,0.04,0.42],[0.80,0.20,0.35],[1.00,0.62,0.20],[1.00,0.97,0.85]],
+  mono:     [[0,0,0],[0.18,0.18,0.18],[0.45,0.45,0.45],[0.78,0.78,0.78],[1,1,1]],
+  phosphor: [[0.00,0.02,0.01],[0.02,0.18,0.08],[0.10,0.55,0.28],[0.45,0.92,0.60],[0.90,1.00,0.94]],
+  amber:    [[0.03,0.01,0.00],[0.28,0.12,0.02],[0.72,0.40,0.06],[1.00,0.74,0.25],[1.00,0.95,0.80]],
+  navy:     [[0.00,0.01,0.05],[0.04,0.08,0.28],[0.16,0.28,0.62],[0.50,0.66,0.92],[0.90,0.95,1.00]],
+  neon:     [[0.02,0.00,0.05],[0.10,0.30,0.25],[0.15,0.75,0.55],[0.55,1.00,0.80],[0.92,1.00,0.96]]
+};
+
+/* ============ 3. 镜头表：一镜一行（改这里） ============ */
+// frames 必须是 BEAT_FRAMES 的整数倍（1 拍或 2 拍）；typeFrames / holdFrames / lockFrames 可选，默认按镜头长度算
+var SHOTS = [
+  { text: 'reading 14 files', frames: 30, palette: 'thermal', rot: [0.26, -0.34, 0.04], d0: 1.65, d1: 1.45, hero: [240, 560], font: 130 },
+  // 最后一个词别超过 10 个字符：锁定框要罩住它，而镜头在 d≈1.5 时只看得到约 850 px 宽
+  { text: 'tool_call: render()', frames: 30, palette: 'phosphor', rot: [-0.20, 0.20, -0.03], d0: 1.62, d1: 1.82, hero: [170, 560], font: 120 }
+];
+var SHOT_START = (function(){
+  var a = [], n = 0;
+  for (var i = 0; i < SHOTS.length; i++){ a.push(n); n += SHOTS[i].frames; }
+  return a;
+})();
+var TOTAL_FRAMES = SHOT_START[SHOT_START.length - 1] + SHOTS[SHOTS.length - 1].frames;
+var LOG = [
+  'ok  lock x: 1180 y: 512', 'read src/lib.rs 412 lines', 'grep render_frame 9 matches',
+  'tool measure_text JetBrains Mono', 'ok  advance 0.6 em', 'plan 1/4 map the request to scenes',
+  'read src/render.rs 188 lines', 'ok  180 frames 6.0 s', 'tool inspect --all-frames', 'ok  0 problems'
+];
+
+/* ============ 4. 时间与版式：全部是 t 的纯函数 ============ */
+function shotAt(t){
+  var f = Math.max(0, Math.min(Math.round(t * FPS), TOTAL_FRAMES - 1));
+  var idx = SHOTS.length - 1;
+  for (var i = 0; i < SHOTS.length; i++){
+    if (f < SHOT_START[i] + SHOTS[i].frames){ idx = i; break; }
+  }
+  return { f: f, idx: idx, k: f - SHOT_START[idx], shot: SHOTS[idx] };
+}
+var mcan = document.createElement('canvas');
+var mctx = mcan.getContext('2d');
+function advance(px){ mctx.font = px + 'px ' + FONT; return mctx.measureText('M').width; }
+
+// 打字在 typeFrames 帧内打完（默认 8 帧，与原模板一致）；打完后的下一帧起锁定，持续 lockFrames 帧。
+// 锁定默认 6 帧（0.2 s）而不是原来的 2 帧：第一支成片实测锁定 2–3 帧读成故障，起不到强调作用。
+// 整词至少停 holdFrames 帧（默认 6）：镜头短于 14 帧时把打字压到「帧数 - hold」，
+// 否则 10 帧的镜头里整词只剩 2 帧。
+function schedule(shot){
+  // 用 === undefined 判断，不能用 ||：把 holdFrames / lockFrames 显式设成 0 会被 || 当成假值吞掉
+  var hold = (shot.holdFrames === undefined) ? 6 : shot.holdFrames;
+  var type = (shot.typeFrames === undefined) ? 8 : shot.typeFrames;
+  if (type + hold > shot.frames) type = Math.max(2, shot.frames - hold);
+  var lock = (shot.lockFrames === undefined) ? 6 : shot.lockFrames;
+  return { type: type, hold: hold, lock: lock, lockStart: type + 1, lockEnd: type + lock };
+}
+function lockOn(s){ var sch = schedule(s.shot); return (s.k >= sch.lockStart && s.k <= sch.lockEnd); }
+function layout(shot, k){
+  var adv = advance(shot.font), n = shot.text.length;
+  var sch = schedule(shot);
+  // 每镜开场已打出约 35%，在 sch.type 帧内打完；打完的下一帧起最新那个框罩住最后一个词并锁定
+  var typed = Math.max(1, Math.min(n, Math.floor(n * (0.35 + 0.65 * Math.min(1, k / sch.type)))));
+  var x0 = shot.hero[0], base = shot.hero[1];
+  // 跟踪框：每 5 个非空白字符一个；锁定时最新那个框长大到罩住整个最后一个词
+  var idx = [], i;
+  for (i = 0; i < typed; i++){ if (shot.text.charAt(i) !== ' ') idx.push(i); }
+  var boxes = [];
+  for (var g = 0; g < idx.length; g += 5){
+    var a = idx[g], b2 = idx[Math.min(idx.length - 1, g + 4)];
+    boxes.push({ x: x0 + a * adv, y: base - shot.font * 0.80, w: (b2 - a + 1) * adv, h: shot.font * 1.02 });
+  }
+  var locked = (k >= sch.lockStart && k <= sch.lockEnd);
+  if (boxes.length){
+    var b = boxes[boxes.length - 1];
+    if (k >= sch.lockStart){
+      var end = idx[idx.length - 1], ws = end;
+      while (ws > 0 && shot.text.charAt(ws - 1) !== ' ') ws--;
+      b.x = x0 + ws * adv - 10;
+      b.w = (end - ws + 1) * adv + 20;
+      b.y -= 10; b.h += 20;
+    }
+    b.target = true; b.locked = locked;
+  }
+  return { adv: adv, typed: typed, x0: x0, base: base, boxes: boxes, locked: locked, sch: sch };
+}
+
+function targetAt(t){
+  var s = shotAt(t), L = layout(s.shot, s.k);
+  var b = L.boxes[L.boxes.length - 1];
+  return b ? [b.x + b.w / 2, b.y + b.h / 2] : [s.shot.hero[0], s.shot.hero[1]];
+}
+function aimAt(t){
+  // 瞄准点 = 跟踪目标 4 帧滞后平均（0.72）+ 主角行中点（0.28）
+  // 滞后取样不能跨切点：往回取到上一镜的目标，会把新镜头头两帧的瞄准点拽偏，
+  // 跟踪框直接飞到画外（自检在 12 镜的片子里实测到 8 个镜头的第 0 帧出画）。
+  var ax = 0, ay = 0;
+  var s0 = shotAt(t), t0 = SHOT_START[s0.idx] / FPS;
+  for (var i = 0; i < 4; i++){ var p = targetAt(Math.max(t0, t - i / FPS)); ax += p[0] / 4; ay += p[1] / 4; }
+  var s = shotAt(t), L = layout(s.shot, s.k);
+  var mx = s.shot.hero[0] + L.adv * s.shot.text.length / 2;
+  var my = s.shot.hero[1] - s.shot.font * 0.3;
+  return [ax * 0.72 + mx * 0.28, ay * 0.72 + my * 0.28];
+}
+
+/* ============ 5. 相机：与着色器同一套公式 ============ */
+function rotApply(v, a){
+  var cx = Math.cos(a[0]), sx = Math.sin(a[0]);
+  var cy = Math.cos(a[1]), sy = Math.sin(a[1]);
+  var cz = Math.cos(a[2]), sz = Math.sin(a[2]);
+  var y = cx * v[1] - sx * v[2], z = sx * v[1] + cx * v[2];
+  var x2 = cy * v[0] + sy * z, z2 = -sy * v[0] + cy * z;
+  return [cz * x2 - sz * y, sz * x2 + cz * y, z2];
+}
+function project(fx, fy, cam){
+  // flat 逻辑坐标（1920×1080）→ 成片像素
+  var u = fx / W - 0.5, v = 0.5 - fy / H;
+  var px = cam.p0[0] + cam.ex[0] * u * SCREEN[0] + cam.ey[0] * v * SCREEN[1];
+  var py = cam.p0[1] + cam.ex[1] * u * SCREEN[0] + cam.ey[1] * v * SCREEN[1];
+  var pz = cam.p0[2] + cam.ex[2] * u * SCREEN[0] + cam.ey[2] * v * SCREEN[1];
+  var nx = px / pz / TAN[0], ny = py / pz / TAN[1];
+  return { x: (nx * 0.5 + 0.5) * W, y: (1 - (ny * 0.5 + 0.5)) * H, d: Math.sqrt(px * px + py * py + pz * pz), ok: pz > 0 };
+}
+function camAt(t){
+  var s = shotAt(t), sh = s.shot;
+  var kk = Math.min(1, s.k / Math.max(1, s.shot.frames - 1));
+  var ease = 1 - Math.pow(1 - kk, 3);                 // ease-out 推拉
+  var D = sh.d0 + (sh.d1 - sh.d0) * ease;
+  var rot = [sh.rot[0] + Math.sin(t * 2.1) * 0.012, sh.rot[1] + Math.cos(t * 1.7) * 0.016, sh.rot[2] + Math.sin(t * 1.3) * 0.006];
+  var ex = rotApply([1, 0, 0], rot), ey = rotApply([0, 1, 0], rot);
+  var aim = aimAt(t);
+  var u = aim[0] / W - 0.5, v = 0.5 - aim[1] / H;
+  var p0 = [-(ex[0] * u * SCREEN[0] + ey[0] * v * SCREEN[1]),
+            -(ex[1] * u * SCREEN[0] + ey[1] * v * SCREEN[1]),
+            D - (ex[2] * u * SCREEN[0] + ey[2] * v * SCREEN[1])];
+  var cam = { rot: rot, ex: ex, ey: ey, p0: p0, D: D, aim: aim, f: s.f, idx: s.idx, k: s.k, shot: sh };
+  var tg = targetAt(t);
+  cam.focusD = project(tg[0], tg[1], cam).d;          // 焦点跟着被跟踪的目标走
+  return cam;
+}
+
+/* ============ 6. flat 层：把「屏幕」画进离屏画布 ============ */
+var flat = document.createElement('canvas');
+flat.width = W * FLAT_SCALE; flat.height = H * FLAT_SCALE;
+// willReadFrequently：强制 CPU 画布。GPU 光栅化的画布在快照回读时偶尔会差 1 个灰阶，
+// 那会让「同一帧渲两次逐字节一致」不成立；flat 层每帧都要上传成纹理，本来就该走 CPU。
+var fctx = flat.getContext('2d', { willReadFrequently: true });
+var hatch = (function(){
+  var c = document.createElement('canvas'); c.width = 14; c.height = 14;
+  var g = c.getContext('2d');
+  g.strokeStyle = '#fff'; g.lineWidth = 1.8;
+  g.beginPath(); g.moveTo(-2, 16); g.lineTo(16, -2); g.stroke();
+  g.beginPath(); g.moveTo(-2, 2); g.lineTo(2, -2); g.stroke();
+  g.beginPath(); g.moveTo(12, 16); g.lineTo(16, 12); g.stroke();
+  return c;
+})();
+var hatchPat = fctx.createPattern(hatch, 'repeat');
+
+function drawFlat(t){
+  var s = shotAt(t), sh = s.shot, L = layout(sh, s.k);
+  fctx.setTransform(FLAT_SCALE, 0, 0, FLAT_SCALE, 0, 0);
+  fctx.globalCompositeOperation = 'source-over';
+  fctx.globalAlpha = 1;
+  fctx.fillStyle = '#000';
+  fctx.fillRect(0, 0, W, H);
+  fctx.fillStyle = '#fff';
+  fctx.globalAlpha = 0.55;
+  for (var d = 0; d < 3; d++){ fctx.beginPath(); fctx.arc(60 + d * 34, 48, 9, 0, Math.PI * 2); fctx.fill(); }
+  fctx.font = '26px ' + FONT;
+  fctx.fillText('agent — session 01', 170, 57);
+  // 背景日志：让倾斜的镜头到处都有东西可糊
+  fctx.globalAlpha = 0.30;
+  fctx.font = '30px ' + FONT;
+  for (var i = 0; i < LOG.length; i++){
+    fctx.fillText(LOG[i], 90, 150 + i * 42);
+    fctx.fillText(LOG[(i + 5) % LOG.length], 90, 760 + i * 42);
+  }
+  // 主角行：一个字一次 fillText，x = 起点 + 列 × 步进，位置精确可知
+  fctx.globalAlpha = 1;
+  fctx.font = sh.font + 'px ' + FONT;
+  for (var c = 0; c < L.typed; c++){ fctx.fillText(sh.text.charAt(c), L.x0 + c * L.adv, L.base); }
+  // 跟踪框：斜线用 difference，压在字上会变暗；纯红只给锁定框
+  for (var b = 0; b < L.boxes.length; b++){
+    var bx = L.boxes[b];
+    if (bx.locked){
+      fctx.globalCompositeOperation = 'source-over';
+      fctx.strokeStyle = '#ff0000'; fctx.lineWidth = 7;
+      fctx.strokeRect(bx.x, bx.y, bx.w, bx.h);
+    } else {
+      fctx.globalCompositeOperation = 'difference';
+      fctx.globalAlpha = 0.55;
+      fctx.fillStyle = hatchPat;
+      fctx.fillRect(bx.x, bx.y, bx.w, bx.h);
+      fctx.globalAlpha = 1;
+      fctx.globalCompositeOperation = 'source-over';
+      fctx.strokeStyle = '#fff'; fctx.lineWidth = 3;
+      fctx.strokeRect(bx.x, bx.y, bx.w, bx.h);
+    }
+  }
+  fctx.globalCompositeOperation = 'source-over';
+  fctx.globalAlpha = 0.6;
+  fctx.font = '24px ' + FONT;
+  fctx.fillStyle = '#fff';
+  fctx.fillText('tokens 2,053   ' + (11 + s.f % 7) + ' ms/frame   frame ' + s.f + '   scene ' + (s.idx + 1) + '/' + SHOTS.length, 90, 1040);
+  fctx.fillRect(90, 1058, (W - 180) * (s.f + 1) / Math.round(DUR * FPS), 6);
+  fctx.globalAlpha = 1;
+}
+
+/* ============ 7. 相机层叠加：小字必须画在后期之后，所以单独一层保持锐利 ============ */
+var hud = document.getElementById('hud');
+hud.setAttribute('width', W); hud.setAttribute('height', H);
+hud.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+function drawHud(t, cam){
+  var s = shotAt(t), L = layout(s.shot, s.k);
+  var parts = [], pts = [], i;
+  for (i = 0; i < L.boxes.length; i++){
+    var b = L.boxes[i];
+    pts.push(project(b.x + b.w / 2, b.y + b.h / 2, cam));
+  }
+  for (i = 0; i + 1 < pts.length; i++){
+    parts.push('<line x1="' + pts[i].x.toFixed(1) + '" y1="' + pts[i].y.toFixed(1) + '" x2="' + pts[i + 1].x.toFixed(1) + '" y2="' + pts[i + 1].y.toFixed(1) + '" stroke="#fff" stroke-width="1.5" opacity="0.7"/>');
+    var fr = (t * 2.2 + i * 0.37) % 1;
+    parts.push('<circle cx="' + (pts[i].x + (pts[i + 1].x - pts[i].x) * fr).toFixed(1) + '" cy="' + (pts[i].y + (pts[i + 1].y - pts[i].y) * fr).toFixed(1) + '" r="4" fill="#fff"/>');
+  }
+  // 标签写的是这个框在成片里的真实像素位置，不是装饰数字
+  for (i = 0; i < pts.length; i++){
+    parts.push('<text x="' + (pts[i].x + 14).toFixed(1) + '" y="' + (pts[i].y - 16).toFixed(1) + '" font-family="Menlo, monospace" font-size="20" fill="#fff">x: ' + Math.round(pts[i].x) + ' y: ' + Math.round(pts[i].y) + '</text>');
+  }
+  if (L.boxes.length){
+    var tb = L.boxes[L.boxes.length - 1];
+    var c4 = [project(tb.x, tb.y, cam), project(tb.x + tb.w, tb.y, cam), project(tb.x + tb.w, tb.y + tb.h, cam), project(tb.x, tb.y + tb.h, cam)];
+    var col = L.locked ? '#ff0000' : '#fff';
+    for (i = 0; i < 4; i++){
+      var a = c4[i], pv = c4[(i + 3) % 4], nx = c4[(i + 1) % 4];
+      parts.push('<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + (a.x + (pv.x - a.x) * 0.22).toFixed(1) + '" y2="' + (a.y + (pv.y - a.y) * 0.22).toFixed(1) + '" stroke="' + col + '" stroke-width="3"/>');
+      parts.push('<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) + '" x2="' + (a.x + (nx.x - a.x) * 0.22).toFixed(1) + '" y2="' + (a.y + (nx.y - a.y) * 0.22).toFixed(1) + '" stroke="' + col + '" stroke-width="3"/>');
+    }
+    if (L.locked){
+      var cq = pts[pts.length - 1];
+      parts.push('<text x="' + (cq.x + 14).toFixed(1) + '" y="' + (cq.y + 36).toFixed(1) + '" font-family="Menlo, monospace" font-size="22" fill="#ff0000">LOCK</text>');
+    }
+  }
+  hud.innerHTML = parts.join('');
+}
+
+/* ============ 8. 镜头：WebGL + 着色器 ============ */
+var canvas = document.getElementById('lens');
+canvas.width = W; canvas.height = H;
+var gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
+var prog = null, U = {}, tex = null;
+var UNIFORMS = ['uTex','uRes','uTan','uRot','uP0','uSize','uFocusD','uAperture','uMaxCoc','uAberr','uBloom','uLedCells','uLed','uTear','uTearSeed','uExposure','uVignette','uFlicker','uGrain','uFade','uFrame','uPal','uKeepRed'];
+function compile(type, src){
+  var s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function initGL(src){
+  var vs = compile(gl.VERTEX_SHADER, '#version 300 es\nin vec2 p;\nvoid main(){ gl_Position = vec4(p, 0.0, 1.0); }');
+  var fs = compile(gl.FRAGMENT_SHADER, src);
+  prog = gl.createProgram();
+  gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  var buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+  var loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  UNIFORMS.forEach(function(n){ U[n] = gl.getUniformLocation(prog, n) || gl.getUniformLocation(prog, n + '[0]'); });
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+}
+function flattenPal(p){
+  var a = new Float32Array(15);
+  for (var i = 0; i < 5; i++){ a[i * 3] = p[i][0]; a[i * 3 + 1] = p[i][1]; a[i * 3 + 2] = p[i][2]; }
+  return a;
+}
+function fadeAt(f){
+  var left = Math.round(DUR * FPS) - 1 - f;
+  return left >= 8 ? 1 : Math.max(0, left / 8);
+}
+
+window.DEMO = { width: W, height: H, fps: FPS, duration: DUR };
+window.__error = null;
+window.renderAt = async function(t){
+  if (!gl || !prog) return;
+  drawFlat(t);
+  gl.viewport(0, 0, W, H);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, flat);
+  var cam = camAt(t), s = shotAt(t);
+  var locked = lockOn(s);
+  var kick = s.k === 0 ? 1.0 : s.k === 1 ? 0.45 : s.k === 2 ? 0.15 : 0.0;   // 切点后三帧曝光跳变
+  var tear = locked ? 1.0 : (s.k <= 1 ? 0.6 : 0.0);                          // 锁定与切点后两帧撕裂
+  gl.uniform1i(U.uTex, 0);
+  gl.uniform2f(U.uRes, W, H);
+  gl.uniform2f(U.uTan, TAN[0], TAN[1]);
+  gl.uniform3f(U.uRot, cam.rot[0], cam.rot[1], cam.rot[2]);
+  gl.uniform3f(U.uP0, cam.p0[0], cam.p0[1], cam.p0[2]);
+  gl.uniform2f(U.uSize, SCREEN[0], SCREEN[1]);
+  gl.uniform1f(U.uFocusD, cam.focusD);
+  gl.uniform1f(U.uAperture, APERTURE);
+  gl.uniform1f(U.uMaxCoc, MAX_COC);
+  gl.uniform1f(U.uAberr, 0.0016 * (1 + (locked ? 2.2 : 0)));
+  gl.uniform1f(U.uBloom, 0.40);
+  gl.uniform2f(U.uLedCells, LED_CELLS[0], LED_CELLS[1]);
+  gl.uniform1f(U.uLed, 0.8);
+  gl.uniform1f(U.uTear, tear);
+  gl.uniform1f(U.uTearSeed, s.f);
+  gl.uniform1f(U.uExposure, 1 + kick);
+  gl.uniform1f(U.uVignette, 0.45);
+  gl.uniform1f(U.uFlicker, 0.04);
+  // 颗粒 0.035 是这套质感的一部分，但第一支成片实测整段 35 Mbps / 10 秒 44 MB。
+  // 要压体积先降 uGrain（0.02 以下）再复测码率；别去砍 LED 网格——网格是这套风格的签名。
+  gl.uniform1f(U.uGrain, 0.035);
+  gl.uniform1f(U.uFade, fadeAt(s.f));
+  gl.uniform1f(U.uFrame, s.f);
+  gl.uniform3fv(U.uPal, flattenPal(PALETTES[s.shot.palette]));
+  gl.uniform1f(U.uKeepRed, 1);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.finish();
+  drawHud(t, cam);
+};
+
+/* ============ 9. 自检：出画、整词停留、锁定时长、拍子对齐 ============ */
+// 渲染前先跑 window.__audit()：它把每一帧的锁定框四角投影到成片，分两档报告——
+// 「被画框切掉」是硬失败，「贴边但还在画内」（5% 安全边内）只报告不报警：怼屏特写本来就允许主体贴近画框。
+// 同时统计每镜的整词停留帧数、锁定帧数、拍数。第一支成片里 20% 的帧字框贴到画框边缘、
+// 12 个镜头里 6 个不在拍子上——这两类问题都能在这里提前拦下。
+window.__audit = function(){
+  var insetX = W * 0.05, insetY = H * 0.05;
+  var cut = [], tight = [], worstCut = 0, worstTight = 0, cutShots = {}, tightShots = {};
+  for (var f = 0; f < TOTAL_FRAMES; f++){
+    var s = shotAt(f / FPS), cam = camAt(f / FPS), L = layout(s.shot, s.k);
+    if (!L.boxes.length) continue;
+    var b = L.boxes[L.boxes.length - 1];
+    var c = [project(b.x, b.y, cam), project(b.x + b.w, b.y, cam), project(b.x + b.w, b.y + b.h, cam), project(b.x, b.y + b.h, cam)];
+    var oc = 0, ot = 0;
+    for (var i = 0; i < 4; i++){
+      if (!c[i].ok){ oc = 1e6; ot = 1e6; break; }
+      oc = Math.max(oc, -c[i].x, c[i].x - W, -c[i].y, c[i].y - H);                                      // 真被画框切掉
+      ot = Math.max(ot, insetX - c[i].x, c[i].x - (W - insetX), insetY - c[i].y, c[i].y - (H - insetY)); // 贴边但还在画内
+    }
+    if (oc > 0){ cut.push({ f: f, shot: s.idx, px: Math.round(oc) }); cutShots[s.idx] = (cutShots[s.idx] || 0) + 1; }
+    if (ot > 0){ tight.push({ f: f, shot: s.idx, px: Math.round(ot) }); tightShots[s.idx] = (tightShots[s.idx] || 0) + 1; }
+    if (oc > worstCut) worstCut = oc;
+    if (ot > worstTight) worstTight = ot;
+  }
+  var per = [], minHold = 1e9, minLock = 1e9, offBeat = 0, noLock = 0;
+  for (var j = 0; j < SHOTS.length; j++){
+    var sh = SHOTS[j], n = sh.text.length, hold = 0, lock = 0;
+    for (var k = 0; k < sh.frames; k++){
+      var L2 = layout(sh, k);
+      if (L2.typed >= n) hold++;
+      if (L2.locked) lock++;
+    }
+    var beats = sh.frames / BEAT_FRAMES;
+    var onBeat = Math.abs(beats - Math.round(beats)) < 1e-6;
+    if (!onBeat) offBeat++;
+    // lockFrames < 0 表示这一镜故意不锁定（比如落版），不该算进「锁定最短」
+    var sch = schedule(sh);
+    per.push({ shot: j, frames: sh.frames, beats: beats, onBeat: onBeat, wordHold: hold, lock: lock, noLock: sch.lock <= 0 });
+    minHold = Math.min(minHold, hold);
+    if (sch.lock > 0) minLock = Math.min(minLock, lock); else noLock++;
+  }
+  return {
+    totalFrames: TOTAL_FRAMES, shots: SHOTS.length, perShot: per,
+    offBeatShots: offBeat, minWordHoldFrames: minHold,
+    minLockFrames: (minLock > 1e8 ? 0 : minLock), lockedShots: SHOTS.length - noLock, noLockShots: noLock,
+    cutFrames: cut.length, worstCutPx: Math.round(worstCut), cutShots: Object.keys(cutShots).map(Number),
+    tightFrames: tight.length, worstTightPx: Math.round(worstTight), tightShots: Object.keys(tightShots).map(Number),
+    firstCuts: cut.slice(0, 12)
+  };
+};
+
+(async function boot(){
+  try {
+    if (!gl) throw new Error('这个页面需要 WebGL2');
+    if (TOTAL_FRAMES !== Math.round(DUR * FPS)) throw new Error('镜头表 frames 加起来必须等于 DUR × FPS（现在 ' + TOTAL_FRAMES + ' ≠ ' + Math.round(DUR * FPS) + '）');
+    var res = await fetch('./lens.glsl');
+    if (!res.ok) throw new Error('取不到 lens.glsl：' + res.status);
+    initGL(await res.text());
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    await window.renderAt(0);
+    try {
+      var A = window.__audit();
+      var line = '[screen-lens] audit: ' + A.shots + ' 镜/' + A.totalFrames + ' 帧；不在拍上 ' + A.offBeatShots +
+        ' 镜；整词最短停 ' + A.minWordHoldFrames + ' 帧；锁定最短 ' + A.minLockFrames + ' 帧；跟踪框被画框切掉 ' +
+        A.cutFrames + ' 帧（最坏 ' + A.worstCutPx + ' px' +
+        (A.cutShots.length ? '，第 ' + A.cutShots.map(function(i){ return i + 1; }).join('/') + ' 镜' : '') +
+        '）；贴边但还在画内 ' + A.tightFrames + ' 帧';
+      // 达标就静默（console.log 会被渲染器过滤），不达标才 warn，这样正常渲染不刷屏、出问题才报警
+      var bad = (A.offBeatShots > 0) + (A.minWordHoldFrames < 6) +
+        (A.lockedShots > 0 && A.minLockFrames < 6) + (A.cutFrames > 0);
+      if (bad) console.warn(line + ' ← ' + bad + ' 项不达标'); else console.log(line);
+    } catch (e2) { console.warn('[screen-lens] audit 失败：' + e2.message); }
+  } catch (e) {
+    window.__error = String((e && e.message) || e);
+    console.error('[screen-lens] ' + window.__error);
+  }
+  window.__ready = true;
+})();
+</script>
+</body></html>
