@@ -33,7 +33,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         demoDir: { type: 'string', description: '片子目录（含 index.html）' },
-        root: { type: 'string', description: '站点根；片子目录必须在它里面。默认当前目录' },
+        root: { type: 'string', description: '站点根；片子目录必须在它里面。默认 demoDir' },
         page: { type: 'string', description: '页面文件名，默认 index.html' },
         query: { type: 'string', description: '查询串，例如 mode=webgl' },
         times: { type: 'array', items: { type: 'number' }, description: '时间点（秒）' },
@@ -47,12 +47,12 @@ const TOOLS = [
   },
   {
     name: 'render_range',
-    description: '把页面的一段渲成 MP4（H.264，可选 AAC）。同一套 Chrome 参数与 ffmpeg 管线，对齐 scripts/harness/render.mjs。',
+    description: '把页面的一段渲成 MP4（H.264，可选 AAC）。用本机 Chrome 逐帧截图，再经 ffmpeg 合成。',
     inputSchema: {
       type: 'object',
       properties: {
         demoDir: { type: 'string', description: '片子目录（含 index.html）' },
-        root: { type: 'string', description: '站点根；片子目录必须在它里面。默认当前目录' },
+        root: { type: 'string', description: '站点根；片子目录必须在它里面。默认 demoDir' },
         page: { type: 'string', description: '页面文件名，默认 index.html' },
         query: { type: 'string', description: '查询串，例如 mode=webgl' },
         from: { type: 'number', description: '起点秒，默认 0' },
@@ -260,12 +260,14 @@ function pythonReport(py) {
   };
 }
 
-// 入口 skill 的存在性读 plugin.json 的 skills 声明，不写死目录名——改名不需要改这里。
+// 入口 skill 按根目录 plugin.json 的 name 找 skills/<name>/SKILL.md——改名不需要改这里。
 function declaredSkills() {
   try {
-    const m = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, '.minimax-plugin', 'plugin.json'), 'utf8'));
-    const list = Array.isArray(m.skills) ? m.skills : [];
-    return list.map((p) => ({ path: p, present: fs.existsSync(path.join(PKG_ROOT, p)) }));
+    const m = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, 'plugin.json'), 'utf8'));
+    const name = typeof m.name === 'string' ? m.name : '';
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return [];
+    const p = `skills/${name}/SKILL.md`;
+    return [{ path: p, present: fs.existsSync(path.join(PKG_ROOT, p)) }];
   } catch (e) {
     return [];
   }

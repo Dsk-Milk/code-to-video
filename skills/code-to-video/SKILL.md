@@ -8,7 +8,7 @@ description: |
   Trigger phrases: "用代码做一条 10 秒动效短片", "做一个 MG 短片", "代码渲染视频", "逐帧渲染 ffmpeg 合成",
   "renderAt(t)", "写一份风格提示词", "按这个风格再出一条", "评审这条动效片", "复刻这种动效风格", "做一条动漫 OP",
   "带硬切和镜头运动的短片".
-  不要用于：剪辑已有素材（用 video-edit-agent）；OpenFilm 项目里的 film.html 与时间线（用 openfilm skill）；
+  不要用于：剪辑已有素材（用 video-edit-agent）；
   AI 生成视频（H3 / 视频生成模型）；真人实拍。
 ---
 
@@ -33,7 +33,7 @@ description: |
 ## 制作和检查
 
 - 页面提供 `window.DEMO`、`window.renderAt(t)` 和 `window.__ready`。相同时间应可重复渲染。固定随机种子，物理可预计算，避免真实时钟或触发式过渡。可选 SVG、Canvas、WebGL、Three.js 及其扩展、Blender 离线序列或混合路线。硬切或对拍时，画面和声音共用一份按整数帧编号的 cue 表。记录所用素材的许可与来源。
-- 工具使用绝对路径，页面传 `demoDir` 和覆盖所有资源的最小 `root`。用 `render_stills({demoDir,root,times})` 检查原尺寸关键帧。需要看运动时，用 `render_preview({demoDir,root,from,to,width,fps,out})` 生成独立预览。给整片音轨 `audio` 或传 `noaudio:true`，输出用未占用的 MP4 路径。预览保留页面原时间和构图，低帧率可能漏掉快动作。
+- 工具使用绝对路径，页面传 `demoDir`；`root` 省略时默认 `demoDir`，资源在别处时传覆盖所有资源的最小 `root`。用 `render_stills({demoDir,root,times})` 检查原尺寸关键帧。需要看运动时，用 `render_preview({demoDir,root,from,to,width,fps,out})` 生成独立预览。给整片音轨 `audio` 或传 `noaudio:true`，输出用未占用的 MP4 路径。预览保留页面原时间和构图，低帧率可能漏掉快动作。
 - 先确定需要判断什么，再按需选择下表的证据。**打开生成的图片看内容**，记录问题所在的时间和区域。遇到具体问题再查知识，保留改前版本，以同一时刻对照决定是否接受修改。没有明确问题就无需凑修改次数。
 
 | 观察目标 | 调用方式 |
@@ -60,7 +60,7 @@ mg_samples.use()                               # 把采样指向数据目录，�
 import mgaudio as mg
 ```
 
-数据目录里没有采样时 mgaudio 回退纯合成。`ensure_samples` 列出缺什么；`fetch=true` 才下载（完整选集约 175 MB，本次升级未重新下载）。
+数据目录里没有采样时 mgaudio 回退纯合成。`ensure_samples` 列出缺什么；`fetch=true` 才下载（完整选集约 175 MB，本次升级未重新下载）。下载前必须先告诉用户要下载约 175 MB 到数据目录（`~/.cache/mg-styles-15`，Windows 为 `%LOCALAPPDATA%\mg-styles-15`），征得用户同意后再运行 `ensure_samples({fetch:true})` 或 `tools/mg_samples.py fetch`。
 
 ## MCP 没连上时
 

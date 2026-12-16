@@ -1,6 +1,6 @@
 # 渲染管线：页面契约、命令、编码参数
 
-来源：mg-styles-15 的 `harness/render.mjs` 与 `README.zh-CN.md`（MIT，Copyright (c) 2026 Vincentwei1021）。两者已随本 skill 分发：`scripts/harness/render.mjs`、`shared/upstream/README.zh-CN.md`。
+来源：mg-styles-15 的渲染管线记录与 `README.zh-CN.md`（MIT，Copyright (c) 2026 Vincentwei1021）；上游 README 原件在 `shared/upstream/README.zh-CN.md`。上游的 `harness/render.mjs`（需要 npm 包 puppeteer-core）未随本包分发，本插件的渲染走 MCP 工具（`render_stills` / `render_preview` / `render_range`，`lib/cdp-render.js`，零依赖 CDP）。
 
 整条链路：**网页按时间 t 画帧 → 无头 Chrome 逐帧截 PNG → 管道喂给 ffmpeg → 分段无损 → 拼接 + 混音 → H.264/AAC MP4**。
 
@@ -20,36 +20,15 @@ window.__ready = true;                                                  // 字�
 - 截图走浏览器合成器的输出（`page.screenshot`，PNG，裁到 W×H）。WebGL 画布的 `preserveDrawingBuffer` 在这条路径上**不是必需**（2026-12-08 负对照实测：关掉后同一时刻 PNG 的大小与画面完全一致）；建议仍设 `true`，换截帧方式时要重新验一次。
 - 页面要从**站点根**起服务（渲染器的 `ROOT`，可用 `--root` 指定）：片子里引的 `/assets/...`、`/node_modules/...` 都相对站点根。
 
-## 二、命令
+## 二、用法
 
-```bash
-# 用法 A：把 harness/ 复制到项目里
-node <项目>/harness/render.mjs <项目>/<片子目录>                    # 整片 → <片子目录>/out/video.mp4
-node <项目>/harness/render.mjs <项目>/<片子目录> --stills 0.5,2,4.25 # 只出静帧 → <片子目录>/out/stills/
+本包不含上游的 `harness/render.mjs`；静帧、预览和整片都调用本插件 MCP 的工具（`lib/cdp-render.js`，零依赖 CDP）：
 
-# 用法 B：直接用 skill 里的渲染器，--root 指定站点根
-node <packageRoot>/skills/code-to-video/scripts/harness/render.mjs <项目>/<片子目录> --root <项目>
-```
+- `render_stills({ demoDir, root?, times, ... })`：只出静帧 → `<demoDir>/out/stills/`
+- `render_preview({ demoDir, root?, from, to, ... })`：保留原构图预览一段 → 独立 MP4
+- `render_range({ demoDir, root?, page?, query?, from?, to?, mb?, shutter?, supersample?, bitDepth?, audio?, noaudio?, out? })`：正式逐帧渲染 → `<demoDir>/out/video.mp4`
 
-| 选项 | 作用 |
-|---|---|
-| `--out path.mp4` | 换一个输出路径 |
-| `--root <dir>` | 站点根（本 skill 新增）；片子目录必须在站点根内 |
-| `--audio path.wav` | 指定音轨；不给就找 `<片子目录>/out/audio.wav`，找不到就不带声 |
-| `--noaudio` | 不要音轨 |
-| `--stills a,b,c` | 只出这几个时间点的 PNG |
-| `--scale 0.5` | 低清预览：布局仍按 W×H 的 CSS 像素，只降设备像素比 |
-| `--mb 4` | 运动模糊子采样数（默认 1 = 无模糊；`window.DEMO.motionBlur.samples` 可以给默认值） |
-| `--shutter 0.5` | 快门开角（0–1，默认 0.5；`window.DEMO.motionBlur.shutter` 可以给默认值） |
-| `--workers 4` | 并行浏览器数（默认 1） |
-| `--from 0 --to 10` | 只渲染一段（秒） |
-| `--w --h --fps --duration` | 覆盖页面给的规格（默认 1920×1080 / 30 / 10） |
-| `--crf 14` | x264 质量（默认 14） |
-| `--page other.html` | 换页面文件名 |
-| `--query k=v` | 给页面 URL 加查询参数 |
-| `--mkv out.mkv` | 输出无损 ffv1，不编码 x264、不带音轨 |
-| `--tmap map.json` | 把片子重定时到另一个时间槽（见下） |
-| `--links track.json` | 逐帧记录 `window.linkAt(t)` 返回的链接元素 |
+`root` 省略时默认 `demoDir`；片子目录必须在站点根内，页面引的 `/assets/...` 等绝对路径相对 `root`。完整参数与默认值见 README「13 个 MCP 工具」和工具的输入 schema。
 
 ## 三、截帧与运动模糊
 
@@ -95,7 +74,7 @@ node <packageRoot>/skills/code-to-video/scripts/harness/render.mjs <项目>/<片
 
 ## 八、crf 与颗粒保留（实战实测）
 
-本 skill 自带的 harness 默认 `--crf 14`。带全屏颗粒 / 噪点的片子要按内容选 crf：
+本插件的渲染默认 `crf 14`。带全屏颗粒 / 噪点的片子要按内容选 crf：
 
 | crf | 体积（本例 30 s / 1080p24） | 颗粒保留 |
 |---|---|---|
@@ -111,7 +90,7 @@ node <packageRoot>/skills/code-to-video/scripts/harness/render.mjs <项目>/<片
 
 两条路线并存，按需要选：
 
-- **本 skill 自带的 harness**（`scripts/harness/render.mjs`）：运动模糊在 ffmpeg 里用 `tmix` 做，适合不需要跨硬切隔离的片子。
+- **本插件的 MCP 渲染工具**（`lib/cdp-render.js`，`render_range` 的 `mb` / `shutter`）：运动模糊在 ffmpeg 里用 `tmix` 做，适合不需要跨硬切隔离的片子。
 - **自写 CDP 驱动无头 Chrome**（一次实战采用）：需要**可控的子帧平均运动模糊**和**画布像素直出**时走这条。
   - 运动模糊在页面里做：每帧 N 个子采样取平均（那次 12 个、快门 0.5）；**子采样时间钳在所属段落的起点，不跨硬切**，否则切点两侧互相污染。
   - 多进程并行（那次 4 个浏览器进程）。同一个浏览器里的多个页面共享合成器，并不会并行。

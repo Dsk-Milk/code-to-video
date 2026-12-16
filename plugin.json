@@ -29,12 +29,12 @@
         "zh-CN": "用代码逐帧制作动效短片：18 种分层风格、37 份参考与 13 个 MCP 工具，支持逐帧渲染、镜头预览、版本对比与音画检查。"
       },
       "details": {
-        "en": "Who it is for: anyone making a motion-design short from code in an OpenFilm project. What it does: an agent writes an editable page, renders frames with Chrome, and encodes MP4 with FFmpeg; tools preview shots, compare versions and check picture and sound. You need Node.js 22.12 or later, Chrome or a Chromium browser, and ffmpeg and ffprobe on PATH. Python 3 is optional, only for the sample-based audio scripts.",
-        "zh-CN": "给谁用：想在 OpenFilm 项目里用代码做动效短片的人。做什么：智能体写可编辑的动画页面，用 Chrome 逐帧渲染、FFmpeg 输出 MP4；工具可预览镜头、对比版本、检查画面和声音。需要 Node.js 22.12 或更新版本、Chrome 或兼容的 Chromium 浏览器，以及 PATH 里的 ffmpeg 和 ffprobe。Python 3 可选，仅用于采样配乐脚本。"
+        "en": "Who it is for: anyone making a motion-design short from code in an OpenFilm project. What it does: an agent writes an editable page, renders frames with Chrome, and encodes MP4 with FFmpeg; tools preview shots, compare versions and check picture and sound. You need Node.js 22.12 or later, Chrome or a Chromium browser, and ffmpeg and ffprobe on PATH. Python 3 is optional, only for the sample-based audio scripts. Outside the project it writes: a temporary Chrome profile and check files under the system temp directory (removed when done); the data directory ~/.cache/mg-styles-15 (Windows: %LOCALAPPDATA%\\mg-styles-15), created by env_check and sample tools when missing; and, only after the person agrees, about 175 MB of CC0 VCSL instrument samples downloaded from raw.githubusercontent.com into that data directory.",
+        "zh-CN": "给谁用：想在 OpenFilm 项目里用代码做动效短片的人。做什么：智能体写可编辑的动画页面，用 Chrome 逐帧渲染、FFmpeg 输出 MP4；工具可预览镜头、对比版本、检查画面和声音。需要 Node.js 22.12 或更新版本、Chrome 或兼容的 Chromium 浏览器，以及 PATH 里的 ffmpeg 和 ffprobe。Python 3 可选，仅用于采样配乐脚本。项目之外的写入：系统临时目录下的 Chrome 临时配置与检查文件（结束后删除）；数据目录 ~/.cache/mg-styles-15（Windows 为 %LOCALAPPDATA%\\mg-styles-15），env_check 和采样工具在不存在时会创建它；以及经用户同意后，从 raw.githubusercontent.com 下载到该数据目录的约 175 MB CC0 VCSL 乐器采样。"
       },
       "needs": {
-        "en": "Node.js 22.12 or later; Chrome or a Chromium browser; ffmpeg and ffprobe on PATH; Python 3 only for the optional sample-based audio scripts.",
-        "zh-CN": "Node.js 22.12 或更新版本；Chrome 或兼容的 Chromium 浏览器；PATH 里有 ffmpeg 和 ffprobe；可选的采样配乐脚本需要 Python 3。"
+        "en": "Node.js 22.12+, Chrome or Chromium, ffmpeg/ffprobe, and Python 3 only for the optional sample audio scripts. Writes ~/.cache/mg-styles-15 and the system temp directory outside the project; ~175 MB samples are fetched only with consent.",
+        "zh-CN": "Node.js 22.12 或更新版本；Chrome 或兼容的 Chromium 浏览器；PATH 里有 ffmpeg 和 ffprobe；可选的采样配乐脚本需要 Python 3。会在项目外写 ~/.cache/mg-styles-15 和系统临时目录；约 175 MB 采样仅在用户同意后下载。"
       },
       "permissions": {
         "network": {
@@ -44,6 +44,27 @@
           "why": {
             "en": "Only the optional VCSL sample script fetches CC0 instrument samples from raw.githubusercontent.com.",
             "zh-CN": "仅可选的 VCSL 采样脚本会从 raw.githubusercontent.com 下载 CC0 乐器采样。"
+          }
+        },
+        "project": {
+          "read": true,
+          "write": true,
+          "why": {
+            "en": "Reads the page, renders and cue tables in the project; writes stills, MP4 renders and review contact sheets under the demo's out/ folder.",
+            "zh-CN": "读取项目里的页面、成片和 cue 表；在片子的 out/ 下写静帧、MP4 成片/预览和检查用拼图。"
+          }
+        },
+        "agent": {
+          "scripts": true,
+          "why": {
+            "en": "The skill has the agent run audio.py, node render scripts and ffmpeg/ffprobe commands.",
+            "zh-CN": "skill 让智能体运行 audio.py、node 渲染脚本和 ffmpeg/ffprobe 命令。"
+          }
+        },
+        "program": {
+          "why": {
+            "en": "Runs the local stdio MCP server `node server.js` declared in mcp.json (server mg-styles-15).",
+            "zh-CN": "启动 mcp.json 里声明的本地 stdio MCP 服务 node server.js（服务名 mg-styles-15）。"
           }
         }
       }

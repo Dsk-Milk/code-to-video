@@ -1,7 +1,7 @@
 # three.js 做 3D 镜头：依赖、确定性、截帧、判据
 
 来源：2026-12-08 的两次实测。
-- 第一次：1920×1080 / 30 fps / 6.000 s / 180 帧的探索片，用本 skill 自带的 `scripts/harness/render.mjs` 渲染，three 0.187.0。
+- 第一次：1920×1080 / 30 fps / 6.000 s / 180 帧的探索片，用本 skill 的 MCP 渲染工具（`render_range`，`lib/cdp-render.js`）渲染，three 0.187.0。
 - 第二次：两个 3 秒对照实验（同一祈年殿式模型、1920×1080 / 30 fps / 90 帧），一次只改「相机」，一次只改「画法」，量画面差多少。
 
 下面只写方法、参数与判据，不写那两支片子的内容。
@@ -18,7 +18,7 @@
 ## 二、依赖：片子项目可以自由用 npm / addons / 物理库，不必限制在两个文件
 
 **先分清两件事**：
-- **本插件包自身**（`~/.minimax/plugins/code-to-video/`）不带 `node_modules`，这是插件打包规范；
+- **本插件包自身**不带 `node_modules`（运行时只用 Node 内置模块，CDP 渲染不需要 npm 包）；
 - **你做片子的工作目录**完全可以按正常前端/3D 工程来：**可以自由用 `npm`、Vite/esbuild 打包、`three/addons`（`EffectComposer` / `UnrealBloomPass` / `RoomEnvironment` / `GLTFLoader` / `DRACOLoader` / `RGBELoader` / `BokehPass` / `GTAOPass`）、`postprocessing`、`troika-three-text`、Rapier / Cannon 物理引擎等**。
 
 如果只想轻量零构建、直接起静态页，也可以把 `three.module.js` + `three.core.js`（以及需要的 `addons/`）放到项目自己的 `vendor/` 目录并用 `importmap` 映射：

@@ -32,7 +32,7 @@
 
 ## 渲染自己的片子
 
-网页可直接调用 `render_stills`、`render_preview` 与 `render_range`。把 `root` 指向包含片子和依赖的站点根。随包的独立 `harness/render.mjs` 另需 puppeteer-core。MCP 使用 Node 内置 CDP 实现，不依赖该包。
+网页可直接调用 `render_stills`、`render_preview` 与 `render_range`。把 `root` 指向包含片子和依赖的站点根（省略时默认 `demoDir`）。MCP 使用 Node 内置 CDP 实现，不依赖 npm 包。
 
 ## 第 16 种（本 skill 实战新增）
 

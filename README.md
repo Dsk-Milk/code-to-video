@@ -5,22 +5,21 @@
 
 # code-to-video
 
-用代码制作动效短片的 MiniMax Code 本地插件。你描述镜头和节奏，智能体编写可编辑的动画页面，插件用浏览器逐帧渲染，再用 FFmpeg 输出 MP4。你可以先看几张静帧，单独预览一段动作，满意后再导出全片。
+用代码逐帧制作动效短片的 OpenFilm 社区插件（连接器），也按 Agent Plugins + stdio MCP 的通用格式分发。你描述镜头和节奏，智能体编写可编辑的动画页面，插件用 Chrome 逐帧渲染，再用 FFmpeg 输出 MP4。你可以先看几张静帧，单独预览一段动作，满意后再导出全片。
 
-**[下载 v1.0.0 安装包](https://github.com/Dsk-Milk/code-to-video/releases/download/v1.0.0/code-to-video-1.0.0.zip)** · [安装说明](#安装) · [试做一条短片](#试做一条短片) · [13 个工具](#13-个-mcp-工具) · [验证记录](#验证记录)
+[安装与接入](#安装与接入) · [试做一条短片](#试做一条短片) · [13 个 MCP 工具](#13-个-mcp-工具) · [验证记录](#验证记录)
 
-## 安装
+## 安装与接入
 
-1. 准备 Node.js 22.12 或更高版本。渲染视频还需要 Chrome 或兼容的 Chromium 浏览器，以及能从命令行调用的 `ffmpeg` 和 `ffprobe`。MCP 服务只用 Node.js 内置模块，无需运行 `npm install`。
-2. 下载并解压安装包，把整个 `code-to-video` 文件夹放进 MiniMax Code 当前数据目录下的 `plugins/`。保留隐藏目录 `.minimax-plugin`。例如，数据目录为 `~/.minimax` 时，清单应位于 `~/.minimax/plugins/code-to-video/.minimax-plugin/plugin.json`。若已有同名插件，先备份旧目录。
-3. 在 MiniMax Code 的插件列表中确认 `code-to-video` 已启用。新建对话，发送下面这句话。工具返回的版本应为 `1.0.0`，包含 13 个工具、18 种风格和 37 份参考。
+1. 准备 Node.js 22.12 或更高版本。渲染视频还需要 Chrome 或兼容的 Chromium 浏览器（可用 `MG_CHROME` 指定路径），以及能从命令行调用的 `ffmpeg` 和 `ffprobe`。MCP 服务只用 Node.js 内置模块，无需运行 `npm install`。可选的采样配乐脚本另需 Python 3.11+ 和 `skills/code-to-video/scripts/requirements.txt` 里的库。
+2. 在 OpenFilm 的社区里添加 `code-to-video` 插件（连接器），或在项目里导入本仓库文件夹。安装后新建对话，发送下面这句话即可试跑。工具返回的版本应为 `1.0.0`，包含 13 个工具、18 种风格和 37 份参考。
 
 > 请用 code-to-video 的 env_check 检查环境，告诉我服务版本、工具数量，以及 Chrome、FFmpeg 和 ffprobe 是否可用。
 
 <details>
 <summary>在其他支持 stdio 的 MCP 客户端中使用</summary>
 
-解压安装包，把下方 `args` 中的示例路径替换为本机 `server.js` 的绝对路径，再把服务合并进客户端的 MCP 配置。服务沿用 `mg-styles-15` 这个名称。单独接入 MCP 时可直接调用工具，创作步骤见 [Skill 入口](skills/code-to-video/SKILL.md)。
+把下方 `args` 中的示例路径替换为本机 `server.js` 的绝对路径，再把服务合并进客户端的 MCP 配置。服务沿用 `mg-styles-15` 这个名称。单独接入 MCP 时可直接调用工具，创作步骤见 [Skill 入口](skills/code-to-video/SKILL.md)。
 
 ```json
 {
@@ -82,7 +81,7 @@
 
 ### 看画面和听声音时怎么用
 
-页面暴露 `window.DEMO`、`window.renderAt(t)` 和 `window.__ready`。路径建议用绝对路径，`root` 指向包含页面和所有资源的最小站点目录。帧号从 0 开始，时间用秒。
+页面暴露 `window.DEMO`、`window.renderAt(t)` 和 `window.__ready`。路径建议用绝对路径；`root` 省略时默认 `demoDir`，资源在别处时把 `root` 指向包含页面和全部资源的最小站点目录。帧号从 0 开始，时间用秒。
 
 - `render_preview` 默认半尺寸、原帧率。传 width 或 height 自动按比例补齐另一边，指定的宽高需为正偶数。scale 与宽高互斥。可用 fps 改预览帧率，区间对应的帧数向上取整。提供整片音轨 audio，或使用默认的 out/audio.wav，工具会按原时间截取。noaudio 为 true 时静音。默认写 out/preview.mp4，拒绝已有文件和名为 video.mp4 的输出。
 - `review_frames` 传新的 PNG 路径 out，输入在 file、images、demoDir 中选一个。contact_sheet 可传 times、cueFile 或均匀采样。motion_strip 传中心 frame 与 count。compare_versions 另传 compareFile、compareImages 或 compareDemoDir，同一时刻排在一行。已有静帧按输入顺序排列，跨视频比较时提供对应时间。总计最多 48 格。打开返回的 PNG 看实际画面，标注本身不说明质量。
@@ -99,18 +98,18 @@
 
 ## 运行环境和数据
 
-- 服务使用 Node 22.12+ 内置模块。页面渲染需要 Chrome 或兼容浏览器，可用 `MG_CHROME` 指定路径。视频和音频处理需要 FFmpeg 及 ffprobe。MCP 的 `lib/cdp-render.js` 通过 CDP 逐帧截图，无需安装 npm 包。随包的上游 `skills/code-to-video/scripts/harness/render.mjs` 单独依赖 puppeteer-core。
-- Python 用于校验插件和管理采样。可选配乐工具 mgaudio 另需 Python 3.11+ 和 `skills/code-to-video/scripts/requirements.txt` 中的库。env_check 根据版本和模块可发现性返回 python.audioToolkitReady。预检不能证明母带链已实际跑通。缺库时可用已有授权音轨或 FFmpeg 合成，渲染、测量、成片验收均不依赖这些 Python 库。
+- 服务使用 Node 22.12+ 内置模块。页面渲染需要 Chrome 或兼容浏览器，可用 `MG_CHROME` 指定路径。视频和音频处理需要 FFmpeg 及 ffprobe。MCP 的 `lib/cdp-render.js` 通过 CDP 逐帧截图，无需安装 npm 包；渲染工具不给 `root` 时默认 `demoDir`。
+- Python 用于管理采样（`tools/mg_samples.py`）。可选配乐工具 mgaudio 另需 Python 3.11+ 和 `skills/code-to-video/scripts/requirements.txt` 中的库。env_check 根据版本和模块可发现性返回 python.audioToolkitReady。预检不能证明母带链已实际跑通。缺库时可用已有授权音轨或 FFmpeg 合成，渲染、测量、成片验收均不依赖这些 Python 库。
 - 采样目录优先取 `MG_STYLES_DATA_DIR`，默认 `~/.cache/mg-styles-15`，Windows 使用 `%LOCALAPPDATA%\mg-styles-15`。包只带采样索引，不含完整音色文件。
+- 项目之外的写入：`env_check` 与采样工具会在不存在时创建上述数据目录；渲染时 Chrome 临时配置与检查用临时文件写在系统临时目录（`os.tmpdir()` 下，结束即删）；完整采样约 175 MB，仅在用户同意后由 `ensure_samples({fetch:true})` 从 `raw.githubusercontent.com` 下载。
 
 ## 验证记录
 
-**已验证**　macOS 上通过插件结构校验和 58 项自动化测试，覆盖服务连接、知识读取、预览、版本对比、镜头分析、音频测量和成片验收。
+**已验证**　macOS 上通过 58 项自动化测试，覆盖服务连接、知识读取、预览、版本对比、镜头分析、音频测量和成片验收。
 
-在包根运行以下两条命令即可复测。测试会用本机 Chrome 和 FFmpeg 生成短片，并启动独立的 stdio 服务。
+在包根运行以下命令即可复测。测试会用本机 Chrome 和 FFmpeg 生成短片，并启动独立的 stdio 服务。
 
 ```bash
-python3 tools/validate-plugin.py .
 node --test --test-reporter=spec tests/*.test.js
 ```
 
@@ -133,5 +132,5 @@ node --test --test-reporter=spec tests/*.test.js
 ## 来源与许可
 
 - 本插件基于 [Vincentwei1021/mg-styles-15](https://github.com/Vincentwei1021/mg-styles-15) 开发。原方法、15 份提示词、渲染器和配乐工具包保留上游 [MIT 许可及版权声明](skills/code-to-video/LICENSE-mg-styles-15)，Copyright (c) 2026 Vincentwei1021。
-- 音色选集来自 CC0 的 VCSL。安装包仅包含采样索引，下载由使用者主动开启。
+- 音色选集来自 CC0 的 VCSL。本包仅包含采样索引，下载由使用者主动开启。
 - 项目维护者为 [Dsk-Milk](https://github.com/Dsk-Milk)。新增的制作方法与验收判据来自实际创作。
