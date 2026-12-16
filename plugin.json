@@ -1,0 +1,52 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "code-to-video",
+  "version": "1.0.0",
+  "description": "Code-rendered motion-design short films: 18 layered styles, 37 film references and 13 MCP tools for frame-by-frame rendering, shot previews, version comparison and audio checks.",
+  "author": {
+    "name": "Dsk-Milk",
+    "url": "https://github.com/Dsk-Milk"
+  },
+  "homepage": "https://github.com/Dsk-Milk/code-to-video",
+  "repository": "https://github.com/Dsk-Milk/code-to-video",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "motion-graphics",
+    "animation",
+    "render",
+    "ffmpeg",
+    "mcp"
+  ],
+  "extensions": {
+    "dev.openfilm": {
+      "title": {
+        "en": "Code to Video",
+        "zh-CN": "Code to Video"
+      },
+      "summary": {
+        "en": "Code-rendered motion-design shorts: 18 styles, 37 references and 13 MCP tools for frame-by-frame rendering, previews, comparison and audio checks.",
+        "zh-CN": "用代码逐帧制作动效短片：18 种分层风格、37 份参考与 13 个 MCP 工具，支持逐帧渲染、镜头预览、版本对比与音画检查。"
+      },
+      "details": {
+        "en": "Who it is for: anyone making a motion-design short from code in an OpenFilm project. What it does: an agent writes an editable page, renders frames with Chrome, and encodes MP4 with FFmpeg; tools preview shots, compare versions and check picture and sound. You need Node.js 22.12 or later, Chrome or a Chromium browser, and ffmpeg and ffprobe on PATH. Python 3 is optional, only for the sample-based audio scripts.",
+        "zh-CN": "给谁用：想在 OpenFilm 项目里用代码做动效短片的人。做什么：智能体写可编辑的动画页面，用 Chrome 逐帧渲染、FFmpeg 输出 MP4；工具可预览镜头、对比版本、检查画面和声音。需要 Node.js 22.12 或更新版本、Chrome 或兼容的 Chromium 浏览器，以及 PATH 里的 ffmpeg 和 ffprobe。Python 3 可选，仅用于采样配乐脚本。"
+      },
+      "needs": {
+        "en": "Node.js 22.12 or later; Chrome or a Chromium browser; ffmpeg and ffprobe on PATH; Python 3 only for the optional sample-based audio scripts.",
+        "zh-CN": "Node.js 22.12 或更新版本；Chrome 或兼容的 Chromium 浏览器；PATH 里有 ffmpeg 和 ffprobe；可选的采样配乐脚本需要 Python 3。"
+      },
+      "permissions": {
+        "network": {
+          "domains": [
+            "raw.githubusercontent.com"
+          ],
+          "why": {
+            "en": "Only the optional VCSL sample script fetches CC0 instrument samples from raw.githubusercontent.com.",
+            "zh-CN": "仅可选的 VCSL 采样脚本会从 raw.githubusercontent.com 下载 CC0 乐器采样。"
+          }
+        }
+      }
+    }
+  }
+}
